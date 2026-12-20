@@ -67,7 +67,8 @@ export default function App() {
   const [authName, setAuthName] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
-  const [page, setPage] = useState<Page>("home");\n  const [resolving, setResolving] = useState(false);
+  const [page, setPage] = useState<Page>("home");
+  const [resolving, setResolving] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [track, setTrack] = useState(() => readLocal("cb_track", {
     area: "PF", role: "Agente", state: "Nacional", board: "Ainda não definida",
