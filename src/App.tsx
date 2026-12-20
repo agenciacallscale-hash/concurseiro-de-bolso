@@ -98,7 +98,10 @@ export default function App() {
   const [examMinutes, setExamMinutes] = useState(120);
   const [examSeconds, setExamSeconds] = useState(120 * 60);
   const [examRunning, setExamRunning] = useState(false);
-  const [examMarked, setExamMarked] = useState<string[]>([]);\n  const [examIndex, setExamIndex] = useState(0);\n  const [examAnswers, setExamAnswers] = useState<Record<number, number>>({});\n  const [examSubmitted, setExamSubmitted] = useState(false);
+  const [examMarked, setExamMarked] = useState<string[]>([]);
+  const [examIndex, setExamIndex] = useState(0);
+  const [examAnswers, setExamAnswers] = useState<Record<number, number>>({});
+  const [examSubmitted, setExamSubmitted] = useState(false);
   const [essayTheme, setEssayTheme] = useState("Os desafios da segurança pública na sociedade contemporânea");
   const [essayText, setEssayText] = useState("");
   const [essaySaved, setEssaySaved] = useState(false);
