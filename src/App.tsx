@@ -251,9 +251,32 @@ export default function App() {
     setPage("questions");
   }
 
-  function recordAnswer() {
+  async function recordAnswer() {
     if (!currentQuestion || selectedOption === null || submitted) return;
-    const correct = selectedOption === currentQuestion.answer;
+    let correct = selectedOption === currentQuestion.answer;
+    if (currentQuestion.isRemote) {
+      if (!supabase || !user || isDemo) {
+        setBannerMessage("Entre com sua conta para registrar a resposta no banco.");
+        return;
+      }
+      const { data, error } = await supabase.rpc("submit_question_answer", {
+        p_question_id: currentQuestion.id,
+        p_selected_index: selectedOption,
+        p_elapsed_seconds: 0,
+        p_mode: questionMode,
+      });
+      const payload = Array.isArray(data) ? data[0] : data;
+      if (error || !payload) {
+        setBannerMessage(error?.message || "Não foi possível corrigir esta questão. Confira a função SQL submit_question_answer.");
+        return;
+      }
+      correct = Boolean(payload.is_correct);
+      setServerFeedback({
+        is_correct: correct,
+        correct_index: Number(payload.correct_index),
+        explanation: String(payload.explanation ?? ""),
+      });
+    }
     const attempt: Attempt = {
       id: `${currentQuestion.id}-${Date.now()}`, questionId: currentQuestion.id,
       correct, subject: currentQuestion.subject, at: new Date().toISOString(),
@@ -285,7 +308,7 @@ export default function App() {
       setSessionDone(true); setSessionGoal(0); return;
     }
     setQuestionIndex(nextIndex);
-    setSelectedOption(null); setSubmitted(false);
+    setSelectedOption(null); setSubmitted(false); setServerFeedback(null);
   }
 
   async function askProfessor(event: FormEvent) {
@@ -424,21 +447,23 @@ export default function App() {
     if (sessionDone) return <div className="result-card"><div className="result-icon"><Award size={30} /></div><div className="eyebrow">SESSÃO CONCLUÍDA</div><h1>Bom trabalho!</h1><p>Você respondeu {sessionCount} questão(ões) nesta sessão demonstrativa.</p><div className="result-stats"><div><strong>{sessionCorrect}</strong><span>Acertos</span></div><div><strong>{sessionCount - sessionCorrect}</strong><span>Erros</span></div><div><strong>{sessionCount ? Math.round(sessionCorrect / sessionCount * 100) : 0}%</strong><span>Aproveitamento</span></div></div><button className="btn btn-yellow" onClick={() => { setSessionDone(false); setSessionGoal(0); setPage("home"); }}>Voltar ao início</button></div>;
     if (currentQuestion && questionMode !== "practice" && !activeQuestions.length) return <div className="empty-state"><BookOpen size={28} /><h3>Nenhuma questão disponível</h3><p>Responda algumas questões para começar a preencher seu caderno.</p><button className="btn btn-yellow" onClick={() => setPage("questions")}>Explorar questões</button></div>;
     if (page === "questions" && questionMode === "practice" && sessionGoal === 0 && !resolving) return <>
-      <PageTitle eyebrow="BANCO DE QUESTÕES" title={<>Pratique até <mark>dominar.</mark></>} description="Filtre por matéria e resolva uma questão por vez. O conteúdo abaixo é demonstrativo." action={<button className="btn btn-navy" onClick={() => startSession("errors", errorIds.length)}> <RotateCcw size={16} /> Refazer erros</button>} />
+      <PageTitle eyebrow="BANCO DE QUESTÕES" title={<>Pratique até <mark>dominar.</mark></>} description="Filtre por matéria e resolva uma questão por vez. Questões do banco aparecem quando aprovadas e publicadas." action={<button className="btn btn-navy" onClick={() => startSession("errors", errorIds.length)}> <RotateCcw size={16} /> Refazer erros</button>} />
       <div className="filter-panel"><div className="search-field"><Search size={17} /><input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar por assunto, matéria ou palavra..." /></div><select value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)}><option>Todas</option>{demoSubjects.map((s) => <option key={s}>{s}</option>)}</select><span className="filter-count"><Filter size={15} /> {activeQuestions.length} encontradas</span></div>
       <div className="question-list">{activeQuestions.map((q) => <button className="question-list-item" key={q.id} onClick={() => { setQuestionMode("practice"); setQuestionIndex(Math.max(0, activeQuestions.findIndex((x) => x.id === q.id))); setSelectedOption(null); setSubmitted(false); setServerFeedback(null); setSessionGoal(0); setResolving(true); }}><div className="question-list-top"><span className="tag">{q.subject}</span><span className="tag tag-muted">{q.difficulty}</span><span className="question-type">{q.kind}</span></div><h3>{q.statement}</h3><div className="question-list-foot"><span>{q.topic}</span><span>Resolver <ArrowRight size={14} /></span></div></button>)}</div>
       {activeQuestions.length === 0 && <div className="empty-state"><Search size={24} /><h3>Nenhuma questão encontrada</h3><p>Tente mudar o filtro ou a busca.</p></div>}
-      <div className="notice-strip"><CircleHelp size={17} /><span>Estas questões são material de treino demonstrativo, não provas oficiais. Fontes oficiais serão identificadas individualmente quando cadastradas.</span></div>
+      <div className="notice-strip"><CircleHelp size={17} /><span>Questões de demonstração são identificadas como treino. Questões de prova anterior só aparecem com referência cadastrada.</span></div>
     </>;
     if (!currentQuestion) return <div className="empty-state"><BookOpen size={26} /><h3>Sem questões para mostrar</h3><button className="btn btn-yellow" onClick={() => setPage("questions")}>Voltar ao banco</button></div>;
-    const isCorrect = selectedOption === currentQuestion.answer;
+    const correctIndex = currentQuestion.isRemote ? serverFeedback?.correct_index : currentQuestion.answer;
+    const isCorrect = currentQuestion.isRemote ? Boolean(serverFeedback?.is_correct) : selectedOption === currentQuestion.answer;
+    const explanation = currentQuestion.isRemote ? serverFeedback?.explanation || "Sem explicação cadastrada para esta questão." : currentQuestion.explanation;
     return <>
       <PageTitle eyebrow={questionMode === "mission" ? "MISSÃO DO DIA" : questionMode === "exam" ? "MODO PROVA REAL" : questionMode === "errors" ? "CADERNO DE ERROS" : "RESOLUÇÃO"} title="Hora de colocar em prática" description="Leia com atenção, escolha uma alternativa e confira sua explicação." action={<button className="btn btn-outline" onClick={() => { setSessionGoal(0); setQuestionMode("practice"); setResolving(false); setPage("questions"); }}><X size={16} /> Sair</button>} />
       <div className="resolver-top"><span>Questão {questionIndex + 1}{sessionGoal ? ` de ${sessionGoal}` : ` de ${activeQuestions.length}`}</span><span>{currentQuestion.subject} · {currentQuestion.difficulty}</span></div><Progress value={(sessionCount / Math.max(sessionGoal || activeQuestions.length, 1)) * 100} />
       <div className="resolver-card">
         <div className="resolver-meta"><span>{currentQuestion.topic}</span><span>{currentQuestion.board} · {currentQuestion.year}</span><span>{currentQuestion.kind}</span></div>
         <h2>{currentQuestion.statement}</h2>
-        <div className="option-list">{currentQuestion.options.map((option, index) => <button key={index} disabled={submitted && questionMode !== "exam"} onClick={() => setSelectedOption(index)} className={`option-item ${selectedOption === index ? "selected" : ""} ${submitted && questionMode !== "exam" && index === correctIndex ? "correct" : ""} ${submitted && questionMode !== "exam" && selectedOption === index && !isCorrect ? "incorrect" : ""}`}><span className="option-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span>{submitted && questionMode !== "exam" && index === currentQuestion.answer && <CheckCircle2 size={19} />}</button>)}</div>
+        <div className="option-list">{currentQuestion.options.map((option, index) => <button key={index} disabled={submitted && questionMode !== "exam"} onClick={() => setSelectedOption(index)} className={`option-item ${selectedOption === index ? "selected" : ""} ${submitted && questionMode !== "exam" && index === correctIndex ? "correct" : ""} ${submitted && questionMode !== "exam" && selectedOption === index && !isCorrect ? "incorrect" : ""}`}><span className="option-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span>{submitted && questionMode !== "exam" && index === correctIndex && <CheckCircle2 size={19} />}</button>)}</div>
         {submitted && questionMode !== "exam" && <div className={`answer-feedback ${isCorrect ? "right" : "wrong"}`}><div className="answer-feedback-title">{isCorrect ? <><CheckCircle2 size={19} /> Você acertou!</> : <><CircleHelp size={19} /> Vamos aprender com esse erro.</>}</div><div className="explanation-tabs"><button className={explanationStyle === "short" ? "active" : ""} onClick={() => setExplanationStyle("short")}>Resumida</button><button className={explanationStyle === "full" ? "active" : ""} onClick={() => setExplanationStyle("full")}>Completa</button><button className={explanationStyle === "simple" ? "active" : ""} onClick={() => setExplanationStyle("simple")}>Como se eu tivesse 12 anos</button></div><p>{explanationStyle === "short" ? currentQuestion.explanation.split(".")[0] + "." : explanationStyle === "simple" ? `Pense assim: a questão quer que você identifique a ideia principal. Imagine explicar o assunto para alguém em uma frase simples. ${explanation}` : explanation}</p><small>Questão de treino demonstrativo. Confira sempre a fonte oficial ao estudar legislação e editais.</small></div>}
         <div className="resolver-actions">{!submitted ? <button className="btn btn-yellow" disabled={selectedOption === null} onClick={recordAnswer}>Responder <Check size={17} /></button> : <><button className="btn btn-outline" onClick={() => { if (currentQuestion && !errorIds.includes(currentQuestion.id)) setErrorIds((items) => [...items, currentQuestion.id]); setBannerMessage("Questão salva no caderno de erros."); }}><RotateCcw size={16} /> Salvar para revisar</button><button className="btn btn-yellow" onClick={nextQuestion}>Próxima questão <ArrowRight size={17} /></button></>}</div>
       </div>
