@@ -1,0 +1,13 @@
+{
+  "name": "Concurseiro de Bolso",
+  "short_name": "Concurseiro",
+  "description": "Seu professor de bolso, direto no celular.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F7FC",
+  "theme_color": "#07255C",
+  "icons": [
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
