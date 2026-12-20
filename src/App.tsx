@@ -76,6 +76,8 @@ export default function App() {
   }));
   const [onboardingDone, setOnboardingDone] = useState(() => readLocal("cb_onboarding", false));
   const [attempts, setAttempts] = useState<Attempt[]>(() => readLocal("cb_attempts", []));
+  const [questionBank, setQuestionBank] = useState<Question[]>(demoQuestions);
+  const [serverFeedback, setServerFeedback] = useState<{ is_correct: boolean; correct_index: number; explanation: string } | null>(null);
   const [errorIds, setErrorIds] = useState<string[]>(() => readLocal("cb_errors", []));
   const [streak] = useState(() => readLocal("cb_streak", 4));
   const [points, setPoints] = useState(() => readLocal("cb_points", 180));
@@ -128,6 +130,28 @@ export default function App() {
     if (!supabase) return;
     const { data } = await supabase.from("profiles").select("full_name, role").eq("id", id).maybeSingle();
     setUser({ id, email, name: data?.full_name || email.split("@")[0], role: (data?.role === "admin" ? "admin" : "student") });
+    const { data: rows, error } = await supabase.from("questions")
+      .select("id, statement, alternatives, organization, role_name, exam_board, exam_year, difficulty, question_type, source_reference, subject:subjects(name), topic:topics(name)")
+      .eq("status", "approved").eq("is_published", true).limit(500);
+    if (!error && rows?.length) {
+      const mapped = rows.map((row: any) => {
+        const subject = Array.isArray(row.subject) ? row.subject[0] : row.subject;
+        const topic = Array.isArray(row.topic) ? row.topic[0] : row.topic;
+        const alternatives = Array.isArray(row.alternatives) ? row.alternatives.map((item: any) =>
+          typeof item === "string" ? item : String(item?.text ?? item?.label ?? "")
+        ) : [];
+        return {
+          id: row.id, area: "Banco publicado", subject: subject?.name ?? "Geral",
+          topic: topic?.name ?? "Assunto não informado", difficulty: row.difficulty ?? "Médio",
+          board: row.exam_board ?? "Banca não informada", year: row.exam_year ?? 0,
+          organization: row.organization ?? "Órgão não informado", role: row.role_name ?? "Cargo não informado",
+          kind: row.question_type === "previous_exam" ? "Prova anterior" : "Treino demonstrativo",
+          source: row.source_reference ?? null, isRemote: true, statement: row.statement,
+          options: alternatives, answer: -1, explanation: "",
+        } as Question;
+      }).filter((q: Question) => q.options.length > 1 && q.statement);
+      if (mapped.length) setQuestionBank(mapped);
+    }
   }
 
   useEffect(() => {
@@ -152,7 +176,7 @@ export default function App() {
   }, [examRunning]);
 
   const activeQuestions = useMemo(() => {
-    const base = questionMode === "errors" ? demoQuestions.filter((q) => errorIds.includes(q.id)) : demoQuestions;
+    const base = questionMode === "errors" ? questionBank.filter((q) => errorIds.includes(q.id)) : questionBank;
     if (questionMode === "errors") return base;
     if (selectedSubject !== "Todas" && page === "questions") return base.filter((q) => q.subject === selectedSubject);
     if (searchTerm.trim() && page === "questions") {
@@ -160,7 +184,7 @@ export default function App() {
       return base.filter((q) => `${q.statement} ${q.subject} ${q.topic} ${q.organization}`.toLowerCase().includes(term));
     }
     return base;
-  }, [questionMode, errorIds, selectedSubject, page, searchTerm]);
+  }, [questionMode, errorIds, selectedSubject, page, searchTerm, questionBank]);
 
   const currentQuestion: Question | undefined = activeQuestions.length ? activeQuestions[questionIndex % activeQuestions.length] : undefined;
   const correctTotal = attempts.filter((a) => a.correct).length;
@@ -219,10 +243,10 @@ export default function App() {
   }
 
   function startSession(mode: typeof questionMode, target: number) {
-    const available = mode === "errors" ? demoQuestions.filter((q) => errorIds.includes(q.id)) : demoQuestions;
+    const available = mode === "errors" ? questionBank.filter((q) => errorIds.includes(q.id)) : questionBank;
     if (!available.length) { setBannerMessage("Seu caderno está vazio. Responda algumas questões e os erros entrarão aqui automaticamente."); setPage("errors"); return; }
     const cappedTarget = Math.min(target, available.length);
-    setQuestionMode(mode); setResolving(true); setSessionGoal(cappedTarget); setSessionCount(0); setSessionCorrect(0);
+    setQuestionMode(mode); setResolving(true); setSessionGoal(cappedTarget); setSessionCount(0); setSessionCorrect(0); setServerFeedback(null);
     setQuestionIndex(0); setSelectedOption(null); setSubmitted(false); setSessionDone(false);
     setPage("questions");
   }
@@ -243,7 +267,7 @@ export default function App() {
     } else {
       setErrorIds((items) => items.includes(currentQuestion.id) ? items : [...items, currentQuestion.id]);
     }
-    if (supabase && user && !isDemo && currentQuestion.id.match(/^[0-9a-f-]{36}$/i)) {
+    if (!currentQuestion.isRemote && supabase && user && !isDemo && currentQuestion.id.match(/^[0-9a-f-]{36}$/i)) {
       void supabase.from("question_attempts").insert({
         user_id: user.id, question_id: currentQuestion.id, selected_index: selectedOption,
         is_correct: correct, mode: questionMode,
@@ -402,7 +426,7 @@ export default function App() {
     if (page === "questions" && questionMode === "practice" && sessionGoal === 0 && !resolving) return <>
       <PageTitle eyebrow="BANCO DE QUESTÕES" title={<>Pratique até <mark>dominar.</mark></>} description="Filtre por matéria e resolva uma questão por vez. O conteúdo abaixo é demonstrativo." action={<button className="btn btn-navy" onClick={() => startSession("errors", errorIds.length)}> <RotateCcw size={16} /> Refazer erros</button>} />
       <div className="filter-panel"><div className="search-field"><Search size={17} /><input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar por assunto, matéria ou palavra..." /></div><select value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)}><option>Todas</option>{demoSubjects.map((s) => <option key={s}>{s}</option>)}</select><span className="filter-count"><Filter size={15} /> {activeQuestions.length} encontradas</span></div>
-      <div className="question-list">{activeQuestions.map((q) => <button className="question-list-item" key={q.id} onClick={() => { setQuestionMode("practice"); setQuestionIndex(Math.max(0, activeQuestions.findIndex((x) => x.id === q.id))); setSelectedOption(null); setSubmitted(false); setSessionGoal(0); setResolving(true); }}><div className="question-list-top"><span className="tag">{q.subject}</span><span className="tag tag-muted">{q.difficulty}</span><span className="question-type">{q.kind}</span></div><h3>{q.statement}</h3><div className="question-list-foot"><span>{q.topic}</span><span>Resolver <ArrowRight size={14} /></span></div></button>)}</div>
+      <div className="question-list">{activeQuestions.map((q) => <button className="question-list-item" key={q.id} onClick={() => { setQuestionMode("practice"); setQuestionIndex(Math.max(0, activeQuestions.findIndex((x) => x.id === q.id))); setSelectedOption(null); setSubmitted(false); setServerFeedback(null); setSessionGoal(0); setResolving(true); }}><div className="question-list-top"><span className="tag">{q.subject}</span><span className="tag tag-muted">{q.difficulty}</span><span className="question-type">{q.kind}</span></div><h3>{q.statement}</h3><div className="question-list-foot"><span>{q.topic}</span><span>Resolver <ArrowRight size={14} /></span></div></button>)}</div>
       {activeQuestions.length === 0 && <div className="empty-state"><Search size={24} /><h3>Nenhuma questão encontrada</h3><p>Tente mudar o filtro ou a busca.</p></div>}
       <div className="notice-strip"><CircleHelp size={17} /><span>Estas questões são material de treino demonstrativo, não provas oficiais. Fontes oficiais serão identificadas individualmente quando cadastradas.</span></div>
     </>;
@@ -414,8 +438,8 @@ export default function App() {
       <div className="resolver-card">
         <div className="resolver-meta"><span>{currentQuestion.topic}</span><span>{currentQuestion.board} · {currentQuestion.year}</span><span>{currentQuestion.kind}</span></div>
         <h2>{currentQuestion.statement}</h2>
-        <div className="option-list">{currentQuestion.options.map((option, index) => <button key={index} disabled={submitted && questionMode !== "exam"} onClick={() => setSelectedOption(index)} className={`option-item ${selectedOption === index ? "selected" : ""} ${submitted && questionMode !== "exam" && index === currentQuestion.answer ? "correct" : ""} ${submitted && questionMode !== "exam" && selectedOption === index && !isCorrect ? "incorrect" : ""}`}><span className="option-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span>{submitted && questionMode !== "exam" && index === currentQuestion.answer && <CheckCircle2 size={19} />}</button>)}</div>
-        {submitted && questionMode !== "exam" && <div className={`answer-feedback ${isCorrect ? "right" : "wrong"}`}><div className="answer-feedback-title">{isCorrect ? <><CheckCircle2 size={19} /> Você acertou!</> : <><CircleHelp size={19} /> Vamos aprender com esse erro.</>}</div><div className="explanation-tabs"><button className={explanationStyle === "short" ? "active" : ""} onClick={() => setExplanationStyle("short")}>Resumida</button><button className={explanationStyle === "full" ? "active" : ""} onClick={() => setExplanationStyle("full")}>Completa</button><button className={explanationStyle === "simple" ? "active" : ""} onClick={() => setExplanationStyle("simple")}>Como se eu tivesse 12 anos</button></div><p>{explanationStyle === "short" ? currentQuestion.explanation.split(".")[0] + "." : explanationStyle === "simple" ? `Pense assim: a questão quer que você identifique a ideia principal. Imagine explicar o assunto para alguém em uma frase simples. ${currentQuestion.explanation}` : currentQuestion.explanation}</p><small>Questão de treino demonstrativo. Confira sempre a fonte oficial ao estudar legislação e editais.</small></div>}
+        <div className="option-list">{currentQuestion.options.map((option, index) => <button key={index} disabled={submitted && questionMode !== "exam"} onClick={() => setSelectedOption(index)} className={`option-item ${selectedOption === index ? "selected" : ""} ${submitted && questionMode !== "exam" && index === correctIndex ? "correct" : ""} ${submitted && questionMode !== "exam" && selectedOption === index && !isCorrect ? "incorrect" : ""}`}><span className="option-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span>{submitted && questionMode !== "exam" && index === currentQuestion.answer && <CheckCircle2 size={19} />}</button>)}</div>
+        {submitted && questionMode !== "exam" && <div className={`answer-feedback ${isCorrect ? "right" : "wrong"}`}><div className="answer-feedback-title">{isCorrect ? <><CheckCircle2 size={19} /> Você acertou!</> : <><CircleHelp size={19} /> Vamos aprender com esse erro.</>}</div><div className="explanation-tabs"><button className={explanationStyle === "short" ? "active" : ""} onClick={() => setExplanationStyle("short")}>Resumida</button><button className={explanationStyle === "full" ? "active" : ""} onClick={() => setExplanationStyle("full")}>Completa</button><button className={explanationStyle === "simple" ? "active" : ""} onClick={() => setExplanationStyle("simple")}>Como se eu tivesse 12 anos</button></div><p>{explanationStyle === "short" ? currentQuestion.explanation.split(".")[0] + "." : explanationStyle === "simple" ? `Pense assim: a questão quer que você identifique a ideia principal. Imagine explicar o assunto para alguém em uma frase simples. ${explanation}` : explanation}</p><small>Questão de treino demonstrativo. Confira sempre a fonte oficial ao estudar legislação e editais.</small></div>}
         <div className="resolver-actions">{!submitted ? <button className="btn btn-yellow" disabled={selectedOption === null} onClick={recordAnswer}>Responder <Check size={17} /></button> : <><button className="btn btn-outline" onClick={() => { if (currentQuestion && !errorIds.includes(currentQuestion.id)) setErrorIds((items) => [...items, currentQuestion.id]); setBannerMessage("Questão salva no caderno de erros."); }}><RotateCcw size={16} /> Salvar para revisar</button><button className="btn btn-yellow" onClick={nextQuestion}>Próxima questão <ArrowRight size={17} /></button></>}</div>
       </div>
     </>;
