@@ -6,7 +6,7 @@ import {
   Plus, RotateCcw, Search, Settings, ShieldCheck, Sparkles, Target, Trophy,
   Upload, UserRound, X, Zap, ChartNoAxesCombined, ClipboardCheck, LockKeyhole,
 } from "lucide-react";
-import { demoAlerts, demoQuestions, demoSubjects, demoSubjectsProgress, studyTips, type Question } from "./data";
+import { demoAlerts, demoQuestions, subjects as demoSubjects, demoSubjectsProgress, studyTips, type Question } from "./data";
 import { isSupabaseConfigured, supabase, type AppRole } from "./lib/supabase";
 
 type Page =
