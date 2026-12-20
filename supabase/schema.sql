@@ -105,8 +105,6 @@ create table if not exists public.questions (
   question_type text not null default 'generated' check (question_type in ('previous_exam','practice','generated')),
   statement text not null,
   alternatives jsonb not null default '[]'::jsonb,
-  answer_index integer not null check (answer_index >= 0),
-  explanation text,
   source_reference text,
   source_url text,
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
@@ -115,6 +113,13 @@ create table if not exists public.questions (
   reviewed_by uuid references auth.users(id) on delete set null,
   reviewed_at timestamptz,
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.question_answer_keys (
+  question_id uuid primary key references public.questions(id) on delete cascade,
+  answer_index integer not null check (answer_index >= 0),
+  explanation text not null,
   updated_at timestamptz not null default now()
 );
 
@@ -255,6 +260,7 @@ alter table public.subjects enable row level security;
 alter table public.topics enable row level security;
 alter table public.question_packs enable row level security;
 alter table public.questions enable row level security;
+alter table public.question_answer_keys enable row level security;
 alter table public.question_attempts enable row level security;
 alter table public.error_notebook enable row level security;
 alter table public.daily_missions enable row level security;
@@ -282,12 +288,33 @@ using (public.is_admin()) with check (public.is_admin());
 do $$
 declare t text;
 begin
-  foreach t in array array['tracks','question_attempts','error_notebook','daily_missions','study_sessions','mock_exams','essays','study_plans','subscriptions','user_points']
+  foreach t in array array['tracks','error_notebook','daily_missions','study_sessions','mock_exams','essays','study_plans']
   loop
     execute format('drop policy if exists "owner access" on public.%I', t);
     execute format('create policy "owner access" on public.%I for all to authenticated using (user_id = auth.uid() or public.is_admin()) with check (user_id = auth.uid() or public.is_admin())', t);
   end loop;
 end $$;
+
+-- Attempt history and points are read-only to students; trusted functions/admins write them.
+drop policy if exists "read own attempts" on public.question_attempts;
+create policy "read own attempts" on public.question_attempts for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "admin manage attempts" on public.question_attempts;
+create policy "admin manage attempts" on public.question_attempts for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "read own points" on public.user_points;
+create policy "read own points" on public.user_points for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "admin manage points" on public.user_points;
+create policy "admin manage points" on public.user_points for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Subscription state is written only by a trusted billing webhook/admin.
+drop policy if exists "read own subscription" on public.subscriptions;
+create policy "read own subscription" on public.subscriptions for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "admin manage subscriptions" on public.subscriptions;
+create policy "admin manage subscriptions" on public.subscriptions for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Answer keys are never exposed through the student-readable question catalog.
+drop policy if exists "admin read answer keys" on public.question_answer_keys;
+create policy "admin read answer keys" on public.question_answer_keys for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- Shared catalog: students can read only approved/published content.
 drop policy if exists "read active subjects" on public.subjects;
@@ -333,6 +360,46 @@ with check (bucket_id = 'student-files' and (storage.foldername(name))[1] = auth
 drop policy if exists "delete own student files" on storage.objects;
 create policy "delete own student files" on storage.objects for delete to authenticated
 using (bucket_id = 'student-files' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Resolve a submitted answer server-side so student clients never read answer keys.
+create or replace function public.submit_question_answer(
+  p_question_id uuid,
+  p_selected_index integer,
+  p_elapsed_seconds integer default 0,
+  p_mode text default 'practice'
+)
+returns table(is_correct boolean, correct_index integer, explanation text)
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_user uuid := auth.uid();
+  v_key public.question_answer_keys%rowtype;
+  v_published boolean;
+begin
+  if v_user is null then
+    raise exception 'Authentication required';
+  end if;
+  select q.is_published into v_published
+  from public.questions q
+  where q.id = p_question_id and q.status = 'approved';
+  if coalesce(v_published, false) is false then
+    raise exception 'Question unavailable';
+  end if;
+  select * into v_key from public.question_answer_keys
+  where question_id = p_question_id;
+  if not found then
+    raise exception 'Answer key unavailable';
+  end if;
+  insert into public.question_attempts(user_id, question_id, selected_index, is_correct, elapsed_seconds, mode)
+  values (v_user, p_question_id, p_selected_index, p_selected_index = v_key.answer_index,
+          greatest(0, least(coalesce(p_elapsed_seconds, 0), 86400)), coalesce(p_mode, 'practice'));
+  return query select p_selected_index = v_key.answer_index, v_key.answer_index, v_key.explanation;
+end;
+$;
+revoke all on function public.submit_question_answer(uuid, integer, integer, text) from public;
+grant execute on function public.submit_question_answer(uuid, integer, integer, text) to authenticated;
 
 -- Admin bootstrap:
 -- 1. Sign up the intended account through the app.
