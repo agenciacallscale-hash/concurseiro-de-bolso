@@ -10,6 +10,7 @@ export type Question = {
   role: string;
   kind: "Treino demonstrativo" | "Prova anterior";
   source: string | null;
+  isRemote?: boolean;
   statement: string;
   options: string[];
   answer: number;
