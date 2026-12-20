@@ -50,7 +50,7 @@ function Progress({ value, tone = "yellow" }: { value: number; tone?: "yellow" |
   return <div className={`progress-track ${tone}`}><span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>;
 }
 
-function PageTitle({ eyebrow, title, description, action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
+function PageTitle({ eyebrow, title, description, action }: { eyebrow?: string; title: ReactNode; description?: string; action?: ReactNode }) {
   return <div className="page-title"><div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description && <p>{description}</p>}</div>{action && <div className="page-title-action">{action}</div>}</div>;
 }
 
@@ -361,7 +361,7 @@ export default function App() {
 
   function renderHome() {
     return <>
-      <div className="welcome-row"><div><div className="eyebrow">DOMINGO, {new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long" }).toUpperCase()}</div><h1>Olá, {user?.name?.split(" ")[0] || "concurseiro"}! <span className="wave">✦</span></h1><p className="muted">Sua aprovação é construída na constância. Vamos estudar?</p></div><button className="profile-avatar" onClick={() => setPage("profile")}>{(user?.name?.[0] || "E").toUpperCase()}</button></div>
+      <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }).toUpperCase()}</div><h1>Olá, {user?.name?.split(" ")[0] || "concurseiro"}! <span className="wave">✦</span></h1><p className="muted">Sua aprovação é construída na constância. Vamos estudar?</p></div><button className="profile-avatar" onClick={() => setPage("profile")}>{(user?.name?.[0] || "E").toUpperCase()}</button></div>
       <div className="track-banner"><div className="track-symbol"><ShieldCheck size={25} /></div><div className="track-copy"><small>SUA TRILHA ATIVA</small><strong>{track.area} <span>•</span> {track.role}</strong><span>{track.state} · {track.board}</span></div><button className="track-edit" onClick={() => setPage("onboarding")}>Editar trilha <ArrowRight size={15} /></button></div>
       <div className="hero-grid">
         <section className="mission-card"><div className="mission-top"><span className="mission-tag"><Zap size={14} /> MISSÃO DO DIA</span><span className="mission-count">{todayAttempts}/{track.goal} questões</span></div>
@@ -448,7 +448,7 @@ export default function App() {
     const formatTime = (s: number) => `${String(Math.floor(s / 3600)).padStart(2,"0")}:${String(Math.floor((s % 3600) / 60)).padStart(2,"0")}:${String(s % 60).padStart(2,"0")}`;
     return <><PageTitle eyebrow="MODO PROVA REAL" title={<>Simule o dia da <mark>prova.</mark></>} description="Sem feedback imediato. Gerencie seu tempo e marque questões para revisar." />
       <div className="exam-config panel"><div className="exam-clock"><Clock3 size={20} /><strong>{formatTime(examSeconds)}</strong><span>tempo restante</span></div><div className="exam-controls"><label>Tempo<select disabled={examRunning} value={examMinutes} onChange={(e) => { setExamMinutes(Number(e.target.value)); setExamSeconds(Number(e.target.value) * 60); }}>{[60,90,120,180,240].map((n) => <option value={n} key={n}>{n} minutos</option>)}</select></label><button className="btn btn-yellow" onClick={() => setExamRunning(!examRunning)}>{examRunning ? "Pausar cronômetro" : "Iniciar cronômetro"}</button><button className="btn btn-outline" onClick={() => { setExamRunning(false); setExamSeconds(examMinutes * 60); setExamMarked([]); }}>Reiniciar</button></div></div>
-      <div className="panel"><div className="panel-heading"><div><h3>Cartão de respostas</h3><p>Marque os números que deseja revisar ao final.</p></div><span className="tag tag-muted">{examMarked.length} marcadas</span></div><div className="exam-numbers">{Array.from({ length: demoQuestions.length }, (_, i) => i + 1).map((n) => <button key={n} onClick={() => setExamMarked((items) => items.includes(String(n)) ? items.filter((x) => x !== String(n)) : [...items, String(n))} className={examMarked.includes(String(n)) ? "marked" : ""}>{n}</button>)}</div><p className="muted small">Este modo é uma demonstração de interface. A entrega e correção completa da prova serão conectadas ao banco de questões na próxima etapa.</p></div>
+      <div className="panel"><div className="panel-heading"><div><h3>Cartão de respostas</h3><p>Marque os números que deseja revisar ao final.</p></div><span className="tag tag-muted">{examMarked.length} marcadas</span></div><div className="exam-numbers">{Array.from({ length: demoQuestions.length }, (_, i) => i + 1).map((n) => <button key={n} onClick={() => setExamMarked((items) => items.includes(String(n)) ? items.filter((x) => x !== String(n)) : [...items, String(n)])} className={examMarked.includes(String(n)) ? "marked" : ""}>{n}</button>)}</div><p className="muted small">Este modo é uma demonstração de interface. A entrega e correção completa da prova serão conectadas ao banco de questões na próxima etapa.</p></div>
     </>;
   }
 
