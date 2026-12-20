@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Activity, ArrowLeft, ArrowRight, Award, Bell, BookOpen, Brain, CalendarDays,
   Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, FileText, Filter,
@@ -50,7 +50,7 @@ function Progress({ value, tone = "yellow" }: { value: number; tone?: "yellow" |
   return <div className={`progress-track ${tone}`}><span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>;
 }
 
-function PageTitle({ eyebrow, title, description, action }: { eyebrow?: string; title: string; description?: string; action?: React.ReactNode }) {
+function PageTitle({ eyebrow, title, description, action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
   return <div className="page-title"><div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description && <p>{description}</p>}</div>{action && <div className="page-title-action">{action}</div>}</div>;
 }
 
@@ -67,7 +67,7 @@ export default function App() {
   const [authName, setAuthName] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPage] = useState<Page>("home");\n  const [resolving, setResolving] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [track, setTrack] = useState(() => readLocal("cb_track", {
     area: "PF", role: "Agente", state: "Nacional", board: "Ainda não definida",
@@ -218,7 +218,7 @@ export default function App() {
     const available = mode === "errors" ? demoQuestions.filter((q) => errorIds.includes(q.id)) : demoQuestions;
     if (!available.length) { setBannerMessage("Seu caderno está vazio. Responda algumas questões e os erros entrarão aqui automaticamente."); setPage("errors"); return; }
     const cappedTarget = Math.min(target, available.length);
-    setQuestionMode(mode); setSessionGoal(cappedTarget); setSessionCount(0); setSessionCorrect(0);
+    setQuestionMode(mode); setResolving(true); setSessionGoal(cappedTarget); setSessionCount(0); setSessionCorrect(0);
     setQuestionIndex(0); setSelectedOption(null); setSubmitted(false); setSessionDone(false);
     setPage("questions");
   }
@@ -395,17 +395,17 @@ export default function App() {
   function renderQuestions() {
     if (sessionDone) return <div className="result-card"><div className="result-icon"><Award size={30} /></div><div className="eyebrow">SESSÃO CONCLUÍDA</div><h1>Bom trabalho!</h1><p>Você respondeu {sessionCount} questão(ões) nesta sessão demonstrativa.</p><div className="result-stats"><div><strong>{sessionCorrect}</strong><span>Acertos</span></div><div><strong>{sessionCount - sessionCorrect}</strong><span>Erros</span></div><div><strong>{sessionCount ? Math.round(sessionCorrect / sessionCount * 100) : 0}%</strong><span>Aproveitamento</span></div></div><button className="btn btn-yellow" onClick={() => { setSessionDone(false); setSessionGoal(0); setPage("home"); }}>Voltar ao início</button></div>;
     if (currentQuestion && questionMode !== "practice" && !activeQuestions.length) return <div className="empty-state"><BookOpen size={28} /><h3>Nenhuma questão disponível</h3><p>Responda algumas questões para começar a preencher seu caderno.</p><button className="btn btn-yellow" onClick={() => setPage("questions")}>Explorar questões</button></div>;
-    if (page === "questions" && questionMode === "practice" && sessionGoal === 0) return <>
+    if (page === "questions" && questionMode === "practice" && sessionGoal === 0 && !resolving) return <>
       <PageTitle eyebrow="BANCO DE QUESTÕES" title={<>Pratique até <mark>dominar.</mark></>} description="Filtre por matéria e resolva uma questão por vez. O conteúdo abaixo é demonstrativo." action={<button className="btn btn-navy" onClick={() => startSession("errors", errorIds.length)}> <RotateCcw size={16} /> Refazer erros</button>} />
       <div className="filter-panel"><div className="search-field"><Search size={17} /><input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar por assunto, matéria ou palavra..." /></div><select value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)}><option>Todas</option>{demoSubjects.map((s) => <option key={s}>{s}</option>)}</select><span className="filter-count"><Filter size={15} /> {activeQuestions.length} encontradas</span></div>
-      <div className="question-list">{activeQuestions.map((q) => <button className="question-list-item" key={q.id} onClick={() => { setQuestionMode("practice"); setQuestionIndex(demoQuestions.findIndex((x) => x.id === q.id)); setSelectedOption(null); setSubmitted(false); setSessionGoal(0); }}><div className="question-list-top"><span className="tag">{q.subject}</span><span className="tag tag-muted">{q.difficulty}</span><span className="question-type">{q.kind}</span></div><h3>{q.statement}</h3><div className="question-list-foot"><span>{q.topic}</span><span>Resolver <ArrowRight size={14} /></span></div></button>)}</div>
+      <div className="question-list">{activeQuestions.map((q) => <button className="question-list-item" key={q.id} onClick={() => { setQuestionMode("practice"); setQuestionIndex(Math.max(0, activeQuestions.findIndex((x) => x.id === q.id))); setSelectedOption(null); setSubmitted(false); setSessionGoal(0); setResolving(true); }}><div className="question-list-top"><span className="tag">{q.subject}</span><span className="tag tag-muted">{q.difficulty}</span><span className="question-type">{q.kind}</span></div><h3>{q.statement}</h3><div className="question-list-foot"><span>{q.topic}</span><span>Resolver <ArrowRight size={14} /></span></div></button>)}</div>
       {activeQuestions.length === 0 && <div className="empty-state"><Search size={24} /><h3>Nenhuma questão encontrada</h3><p>Tente mudar o filtro ou a busca.</p></div>}
       <div className="notice-strip"><CircleHelp size={17} /><span>Estas questões são material de treino demonstrativo, não provas oficiais. Fontes oficiais serão identificadas individualmente quando cadastradas.</span></div>
     </>;
     if (!currentQuestion) return <div className="empty-state"><BookOpen size={26} /><h3>Sem questões para mostrar</h3><button className="btn btn-yellow" onClick={() => setPage("questions")}>Voltar ao banco</button></div>;
     const isCorrect = selectedOption === currentQuestion.answer;
     return <>
-      <PageTitle eyebrow={questionMode === "mission" ? "MISSÃO DO DIA" : questionMode === "exam" ? "MODO PROVA REAL" : questionMode === "errors" ? "CADERNO DE ERROS" : "RESOLUÇÃO"} title="Hora de colocar em prática" description="Leia com atenção, escolha uma alternativa e confira sua explicação." action={<button className="btn btn-outline" onClick={() => { setSessionGoal(0); setQuestionMode("practice"); setPage("questions"); }}><X size={16} /> Sair</button>} />
+      <PageTitle eyebrow={questionMode === "mission" ? "MISSÃO DO DIA" : questionMode === "exam" ? "MODO PROVA REAL" : questionMode === "errors" ? "CADERNO DE ERROS" : "RESOLUÇÃO"} title="Hora de colocar em prática" description="Leia com atenção, escolha uma alternativa e confira sua explicação." action={<button className="btn btn-outline" onClick={() => { setSessionGoal(0); setQuestionMode("practice"); setResolving(false); setPage("questions"); }}><X size={16} /> Sair</button>} />
       <div className="resolver-top"><span>Questão {questionIndex + 1}{sessionGoal ? ` de ${sessionGoal}` : ` de ${activeQuestions.length}`}</span><span>{currentQuestion.subject} · {currentQuestion.difficulty}</span></div><Progress value={(sessionCount / Math.max(sessionGoal || activeQuestions.length, 1)) * 100} />
       <div className="resolver-card">
         <div className="resolver-meta"><span>{currentQuestion.topic}</span><span>{currentQuestion.board} · {currentQuestion.year}</span><span>{currentQuestion.kind}</span></div>
@@ -510,13 +510,13 @@ export default function App() {
   return <div className="app-shell">
     <aside className={mobileMenu ? "sidebar mobile-open" : "sidebar"}><div className="sidebar-top"><Brand /><button className="close-sidebar" onClick={() => setMobileMenu(false)}><X size={18} /></button></div>
       <div className="sidebar-track"><div className="mini-track-icon"><ShieldCheck size={18} /></div><div><small>TRILHA ATIVA</small><strong>{track.area} · {track.role}</strong></div><button onClick={() => setPage("onboarding")} aria-label="Editar trilha"><Settings size={15} /></button></div>
-      <nav className="sidebar-nav">{groups.map((group) => <div className="nav-group" key={group}><div className="nav-group-title">{group}</div>{navItems.filter((item) => item.group === group).map((item) => <button key={item.id} className={page === item.id ? "nav-item active" : "nav-item"} onClick={() => { setPage(item.id); setMobileMenu(false); setSessionGoal(0); setQuestionMode("practice"); }}><item.icon size={18} /><span>{item.label}</span>{item.id === "errors" && errorIds.length > 0 && <i>{errorIds.length}</i>}</button>)}</div>)}{user.role === "admin" && <div className="nav-group"><div className="nav-group-title">Gestão</div><button className={page === "admin" ? "nav-item active" : "nav-item"} onClick={() => { setPage("admin"); setMobileMenu(false); }}><ShieldCheck size={18} /><span>Administração</span></button></div>}</nav>
+      <nav className="sidebar-nav">{groups.map((group) => <div className="nav-group" key={group}><div className="nav-group-title">{group}</div>{navItems.filter((item) => item.group === group).map((item) => <button key={item.id} className={page === item.id ? "nav-item active" : "nav-item"} onClick={() => { setPage(item.id); setMobileMenu(false); setSessionGoal(0); setQuestionMode("practice"); if (item.id === "questions") setResolving(false); }}><item.icon size={18} /><span>{item.label}</span>{item.id === "errors" && errorIds.length > 0 && <i>{errorIds.length}</i>}</button>)}</div>)}{user.role === "admin" && <div className="nav-group"><div className="nav-group-title">Gestão</div><button className={page === "admin" ? "nav-item active" : "nav-item"} onClick={() => { setPage("admin"); setMobileMenu(false); }}><ShieldCheck size={18} /><span>Administração</span></button></div>}</nav>
       <div className="sidebar-bottom"><div className="sidebar-user"><div className="profile-avatar small">{(user.name?.[0] || "E").toUpperCase()}</div><div><strong>{user.name}</strong><small>{isDemo ? "Demonstração local" : user.role === "admin" ? "Administrador" : "Aluno"}</small></div><button onClick={signOut} aria-label="Sair"><LogOut size={17} /></button></div><div className="sidebar-foot">Concurseiro de Bolso <span>v0.1 MVP</span></div></div>
     </aside>
     {mobileMenu && <button className="sidebar-overlay" aria-label="Fechar menu" onClick={() => setMobileMenu(false)} />}
     <main className="main-area"><header className="topbar"><button className="mobile-menu-button" onClick={() => setMobileMenu(true)}><Menu size={21} /></button><div className="breadcrumb"><span>Concurseiro de Bolso</span><ChevronRight size={14} /><strong>{titleByPage[page]}</strong></div><div className="topbar-actions"><span className="connection-status"><i /> {isDemo ? "Modo demonstração" : "Conta conectada"}</span><button className="icon-button" onClick={() => setPage("radar")} aria-label="Notificações"><Bell size={18} /></button><button className="top-avatar" onClick={() => setPage("profile")}>{(user.name?.[0] || "E").toUpperCase()}</button></div></header>
       <div className="page-content">{bannerMessage && <div className="global-banner"><span>{bannerMessage}</span><button onClick={() => setBannerMessage("")}><X size={16} /></button></div>}{page === "home" && renderHome()}{page === "questions" && renderQuestions()}{page === "professor" && renderProfessor()}{page === "mock" && renderMock()}{page === "errors" && renderErrors()}{page === "radar" && renderRadar()}{page === "plan" && renderPlan()}{page === "essay" && renderEssay()}{page === "exam" && renderExam()}{page === "profile" && renderProfile()}{page === "admin" && renderAdmin()}</div>
     </main>
-    <nav className="mobile-nav">{mobileItems.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => { setPage(item.id); setSessionGoal(0); setQuestionMode("practice"); }}><item.icon size={19} /><span>{item.label === "Professor de Bolso" ? "Professor" : item.label}</span></button>)}</nav>
+    <nav className="mobile-nav">{mobileItems.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => { setPage(item.id); setSessionGoal(0); setQuestionMode("practice"); if (item.id === "questions") setResolving(false); }}><item.icon size={19} /><span>{item.label === "Professor de Bolso" ? "Professor" : item.label}</span></button>)}</nav>
   </div>;
 }
