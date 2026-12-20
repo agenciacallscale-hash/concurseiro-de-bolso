@@ -65,10 +65,11 @@ O frontend deve chamar uma Supabase Edge Function autenticada. Faça deploy de `
 
 ```bash
 supabase secrets set AI_PROVIDER_API_KEY=...
+supabase secrets set APP_ORIGIN=https://app.seudominio.com
 supabase functions deploy study-assistant
 ```
 
-Não adicione a chave de IA a `.env.local` com prefixo `VITE_`, a arquivos versionados ou ao bundle do navegador. A função deve validar JWT, plano/limites, entrada e saída, e aplicar rate limit antes de chamar o provedor.
+Não adicione a chave de IA a `.env.local` com prefixo `VITE_`, a arquivos versionados ou ao bundle do navegador. Configure `APP_ORIGIN` com a origem HTTPS exata do frontend publicado para a política CORS. A função deve validar JWT, plano/limites, entrada e saída, e aplicar rate limit antes de chamar o provedor.
 
 ## 6. O que falta para lançamento
 
