@@ -48,7 +48,7 @@ A autorização verdadeira é a política RLS e a função `public.is_admin()`, 
 
 ## 4. Importar questões
 
-A tabela `public.questions` suporta enunciado, alternativas JSON, índice do gabarito, explicação, matéria, assunto, banca, ano, órgão, cargo, tipo, referência e aprovação.
+A tabela `public.questions` armazena enunciado e alternativas. Gabarito e explicação ficam na tabela administrativa `public.question_answer_keys`. A função `public.submit_question_answer(...)` registra a resposta e devolve a correção após a entrega, sem expor as chaves aos alunos.
 
 Fluxo recomendado:
 1. Organize o CSV com colunas equivalentes a `statement`, `alternatives`, `answer_index`, `explanation`, `organization`, `role_name`, `exam_board`, `exam_year`, `source_reference`, `source_url`, `question_type`.
